@@ -1,0 +1,166 @@
+{
+  "data": "2026-11-24T13:39:28",
+  "python": "3.14.10",
+  "sistema": "Linux-7.3.4-200.fc44.x86_64-x86_64-with-glibc2.43",
+  "cpu": "12th Gen Intel(R) Core(TM) i5-12450H",
+  "nucleos_logicos": 12,
+  "commit": "802c2f8c8d572888f6c86b3fa763af2103b548c0",
+  "alteracoes_nao_registradas": false,
+  "versao_metricas": 2,
+  "experimento": "sensibilidade",
+  "grade": "80x45",
+  "mapas": 200,
+  "sementes_calibracao": [
+    5000000,
+    5000099
+  ],
+  "base_avaliacao": {
+    "bsp": 6000000,
+    "digger": 7000000
+  },
+  "cobertura_calibrada": 0.338,
+  "configuracoes": [
+    {
+      "algoritmo": "bsp",
+      "fator": "referência",
+      "nivel": "referência",
+      "parametros": {
+        "folha_minima": 8,
+        "proporcao_min": 0.3,
+        "proporcao_max": 0.7,
+        "sala_minima": 3,
+        "margem": 1,
+        "ligacao": "sorteada"
+      }
+    },
+    {
+      "algoritmo": "bsp",
+      "fator": "folha_minima",
+      "nivel": "6",
+      "parametros": {
+        "folha_minima": 6,
+        "proporcao_min": 0.3,
+        "proporcao_max": 0.7,
+        "sala_minima": 3,
+        "margem": 1,
+        "ligacao": "sorteada"
+      }
+    },
+    {
+      "algoritmo": "bsp",
+      "fator": "folha_minima",
+      "nivel": "12",
+      "parametros": {
+        "folha_minima": 12,
+        "proporcao_min": 0.3,
+        "proporcao_max": 0.7,
+        "sala_minima": 3,
+        "margem": 1,
+        "ligacao": "sorteada"
+      }
+    },
+    {
+      "algoritmo": "bsp",
+      "fator": "ligacao",
+      "nivel": "proximas",
+      "parametros": {
+        "folha_minima": 8,
+        "proporcao_min": 0.3,
+        "proporcao_max": 0.7,
+        "sala_minima": 3,
+        "margem": 1,
+        "ligacao": "proximas"
+      }
+    },
+    {
+      "algoritmo": "digger",
+      "fator": "referência",
+      "nivel": "referência",
+      "parametros": {
+        "cobertura_alvo": 0.35,
+        "chance_inicial_direcao": 5,
+        "incremento_direcao": 5,
+        "chance_inicial_sala": 5,
+        "incremento_sala": 5,
+        "sala_min": 3,
+        "sala_max": 7,
+        "fator_teto_passos": 50
+      }
+    },
+    {
+      "algoritmo": "digger",
+      "fator": "cobertura_alvo",
+      "nivel": "0.25",
+      "parametros": {
+        "cobertura_alvo": 0.25,
+        "chance_inicial_direcao": 5,
+        "incremento_direcao": 5,
+        "chance_inicial_sala": 5,
+        "incremento_sala": 5,
+        "sala_min": 3,
+        "sala_max": 7,
+        "fator_teto_passos": 50
+      }
+    },
+    {
+      "algoritmo": "digger",
+      "fator": "cobertura_alvo",
+      "nivel": "0.45",
+      "parametros": {
+        "cobertura_alvo": 0.45,
+        "chance_inicial_direcao": 5,
+        "incremento_direcao": 5,
+        "chance_inicial_sala": 5,
+        "incremento_sala": 5,
+        "sala_min": 3,
+        "sala_max": 7,
+        "fator_teto_passos": 50
+      }
+    },
+    {
+      "algoritmo": "digger",
+      "fator": "incremento_sala",
+      "nivel": "2",
+      "parametros": {
+        "cobertura_alvo": 0.35,
+        "chance_inicial_direcao": 5,
+        "incremento_direcao": 5,
+        "chance_inicial_sala": 5,
+        "incremento_sala": 2,
+        "sala_min": 3,
+        "sala_max": 7,
+        "fator_teto_passos": 50
+      }
+    },
+    {
+      "algoritmo": "digger",
+      "fator": "incremento_sala",
+      "nivel": "10",
+      "parametros": {
+        "cobertura_alvo": 0.35,
+        "chance_inicial_direcao": 5,
+        "incremento_direcao": 5,
+        "chance_inicial_sala": 5,
+        "incremento_sala": 10,
+        "sala_min": 3,
+        "sala_max": 7,
+        "fator_teto_passos": 50
+      }
+    },
+    {
+      "algoritmo": "digger",
+      "fator": "calibrado",
+      "nivel": "0.338",
+      "parametros": {
+        "cobertura_alvo": 0.338,
+        "chance_inicial_direcao": 5,
+        "incremento_direcao": 5,
+        "chance_inicial_sala": 5,
+        "incremento_sala": 5,
+        "sala_min": 3,
+        "sala_max": 7,
+        "fator_teto_passos": 50
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "data": "2026-11-24T13:26:57",
+  "python": "3.14.10",
+  "sistema": "Linux-7.3.4-200.fc44.x86_64-x86_64-with-glibc2.43",
+  "cpu": "12th Gen Intel(R) Core(TM) i5-12450H",
+  "nucleos_logicos": 12,
+  "commit": "802c2f8c8d572888f6c86b3fa763af2103b548c0",
+  "alteracoes_nao_registradas": false,
+  "versao_metricas": 2,
+  "experimento": "estrutural",
+  "mapas_por_combinacao": 1000,
+  "grades": [
+    "40x30",
+    "80x45",
+    "160x90"
+  ],
+  "base_sementes": {
+    "bsp": 0,
+    "digger": 1000000
+  },
+  "parametros": {
+    "bsp": {
+      "folha_minima": 8,
+      "proporcao_min": 0.3,
+      "proporcao_max": 0.7,
+      "sala_minima": 3,
+      "margem": 1,
+      "ligacao": "sorteada"
+    },
+    "digger": {
+      "cobertura_alvo": 0.35,
+      "chance_inicial_direcao": 5,
+      "incremento_direcao": 5,
+      "chance_inicial_sala": 5,
+      "incremento_sala": 5,
+      "sala_min": 3,
+      "sala_max": 7,
+      "fator_teto_passos": 50
+    }
+  }
+}

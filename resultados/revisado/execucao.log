@@ -1,0 +1,105 @@
+== testes
+test_borda_e_parede (testes.test_bsp.TestBSP.test_borda_e_parede) ... ok
+test_ligacao_proximas_mantem_conectividade (testes.test_bsp.TestBSP.test_ligacao_proximas_mantem_conectividade) ... ok
+test_mesma_semente_mesmo_mapa (testes.test_bsp.TestBSP.test_mesma_semente_mesmo_mapa) ... ok
+test_parametros_incompativeis_dao_erro_claro (testes.test_bsp.TestBSP.test_parametros_incompativeis_dao_erro_claro) ... ok
+test_sementes_diferentes_mapas_diferentes (testes.test_bsp.TestBSP.test_sementes_diferentes_mapas_diferentes) ... ok
+test_sempre_conectado_e_sem_sobreposicao (testes.test_bsp.TestBSP.test_sempre_conectado_e_sem_sobreposicao) ... ok
+test_holm (testes.test_conferencia_externa.TestConferenciaExterna.test_holm) ... ok
+test_numero_ciclomatico_igual_a_base_de_ciclos (testes.test_conferencia_externa.TestConferenciaExterna.test_numero_ciclomatico_igual_a_base_de_ciclos) ... ok
+test_pontes_e_articulacoes_iguais_ao_networkx (testes.test_conferencia_externa.TestConferenciaExterna.test_pontes_e_articulacoes_iguais_ao_networkx) ... ok
+test_rank_biserial_do_bootstrap_igual_ao_scipy (testes.test_conferencia_externa.TestConferenciaExterna.test_rank_biserial_do_bootstrap_igual_ao_scipy) ... ok
+test_atinge_cobertura_e_fica_conectado (testes.test_digger.TestDigger.test_atinge_cobertura_e_fica_conectado) ... ok
+test_cobertura_inatingivel_da_erro_claro (testes.test_digger.TestDigger.test_cobertura_inatingivel_da_erro_claro) ... ok
+test_comeca_no_centro (testes.test_digger.TestDigger.test_comeca_no_centro) ... ok
+test_grade_minima (testes.test_digger.TestDigger.test_grade_minima) ... ok
+test_mesma_semente_mesmo_mapa (testes.test_digger.TestDigger.test_mesma_semente_mesmo_mapa) ... ok
+test_sala_recortada_dos_dois_lados (testes.test_digger.TestDigger.test_sala_recortada_dos_dois_lados) ... ok
+test_teto_de_passos (testes.test_digger.TestDigger.test_teto_de_passos) ... ok
+test_formato_lido_pela_godot (testes.test_exportacao.TestExportacao.test_formato_lido_pela_godot) ... ok
+test_borda_nunca_e_escavada (testes.test_grade.TestGrade.test_borda_nunca_e_escavada) ... ok
+test_comeca_toda_parede (testes.test_grade.TestGrade.test_comeca_toda_parede) ... ok
+test_escavar_sala (testes.test_grade.TestGrade.test_escavar_sala) ... ok
+test_sobreposicao_de_salas (testes.test_grade.TestGrade.test_sobreposicao_de_salas) ... ok
+test_celula_de_grau_um (testes.test_metricas.TestMetricas.test_celula_de_grau_um) ... ok
+test_ciclo_entre_duas_salas (testes.test_metricas.TestMetricas.test_ciclo_entre_duas_salas) ... ok
+test_extensao_e_concentracao (testes.test_metricas.TestMetricas.test_extensao_e_concentracao) ... ok
+test_salas_desconectadas (testes.test_metricas.TestMetricas.test_salas_desconectadas) ... ok
+test_salas_ligadas_por_corredor (testes.test_metricas.TestMetricas.test_salas_ligadas_por_corredor) ... ok
+test_salas_sobrepostas_formam_uma_regiao (testes.test_metricas.TestMetricas.test_salas_sobrepostas_formam_uma_regiao) ... ok
+test_valores_nao_arredondados (testes.test_metricas.TestMetricas.test_valores_nao_arredondados) ... ok
+test_borda_preservada_e_conectividade (testes.test_validade_metricas.TestInvariantes.test_borda_preservada_e_conectividade) ... ok
+test_corredor_anular (testes.test_validade_metricas.TestValidadeMetricas.test_corredor_anular) ... ok
+test_duas_portas_para_o_mesmo_corredor (testes.test_validade_metricas.TestValidadeMetricas.test_duas_portas_para_o_mesmo_corredor) ... ok
+test_mesma_grade_metadados_diferentes (testes.test_validade_metricas.TestValidadeMetricas.test_mesma_grade_metadados_diferentes) ... ok
+test_regioes_que_se_encostam (testes.test_validade_metricas.TestValidadeMetricas.test_regioes_que_se_encostam) ... ok
+test_sala_terminal (testes.test_validade_metricas.TestValidadeMetricas.test_sala_terminal) ... ok
+test_sala_unica (testes.test_validade_metricas.TestValidadeMetricas.test_sala_unica) ... ok
+
+----------------------------------------------------------------------
+Ran 36 tests in 52.633s
+
+OK
+== versões
+3.14.10 (main, Oct 26 2026, 00:00:00) [GCC 16.2.1 20260819 (Red Hat 16.2.1-2)]
+numpy 2.5.4 scipy 1.18.1 networkx 3.7 matplotlib 3.11.2
+== estrutural
+{"data": "2026-11-24T13:26:57", "python": "3.14.10", "sistema": "Linux-7.3.4-200.fc44.x86_64-x86_64-with-glibc2.43", "cpu": "12th Gen Intel(R) Core(TM) i5-12450H", "nucleos_logicos": 12, "commit": "802c2f8c8d572888f6c86b3fa763af2103b548c0", "alteracoes_nao_registradas": false, "versao_metricas": 2, "experimento": "estrutural", "mapas_por_combinacao": 1000, "grades": ["40x30", "80x45", "160x90"], "base_sementes": {"bsp": 0, "digger": 1000000}, "parametros": {"bsp": {"folha_minima": 8, "proporcao_min": 0.3, "proporcao_max": 0.7, "sala_minima": 3, "margem": 1, "ligacao": "sorteada"}, "digger": {"cobertura_alvo": 0.35, "chance_inicial_direcao": 5, "incremento_direcao": 5, "chance_inicial_sala": 5, "incremento_sala": 5, "sala_min": 3, "sala_max": 7, "fator_teto_passos": 50}}}
+   bsp 40x30: 1000 mapas em 4.1 s
+digger 40x30: 1000 mapas em 3.7 s
+   bsp 80x45: 1000 mapas em 29.6 s
+digger 80x45: 1000 mapas em 11.1 s
+   bsp 160x90: 1000 mapas em 428.7 s
+digger 160x90: 1000 mapas em 71.9 s
+resultados em resultados/revisado/metricas.csv
+== desempenho
+sessão 0: 41.2 s
+sessão 1: 38.0 s
+sessão 2: 40.7 s
+sessão 3: 40.4 s
+sessão 4: 39.2 s
+resultados em resultados/revisado/desempenho.csv
+== sensibilidade
+cobertura calibrada (mediana do BSP em 100 sementes de calibração): 0.338
+bsp referência=referência: 200 mapas
+bsp folha_minima=6: 200 mapas
+bsp folha_minima=12: 200 mapas
+bsp ligacao=proximas: 200 mapas
+digger referência=referência: 200 mapas
+digger cobertura_alvo=0.25: 200 mapas
+digger cobertura_alvo=0.45: 200 mapas
+digger incremento_sala=2: 200 mapas
+digger incremento_sala=10: 200 mapas
+digger calibrado=0.338: 200 mapas
+resultados em resultados/revisado/sensibilidade.csv
+== latência godot
+
+latências em /home/Hayversong/Documentos/TCC/gerador-masmorras/resultados/revisado/latencia_godot.csv
+== testes godot
+
+OK     res://mapas/exemplo_bsp.json: piso 1232/1232, parede 2368/2368
+OK     res://mapas/exemplo_digger.json: piso 1276/1276, parede 2324/2324
+OK     jogador começa em célula de piso (5, 5)
+OK     jogador anda para células de piso
+OK     jogador para ao encontrar parede em (3, 5)
+OK     escada em piso e longe do início (65, 35)
+OK     gera e carrega masmorra pelo Python (digger 40×30, semente 123), saída em pasta com espaço
+OK     a interface continua atualizando durante a geração (12 quadros)
+ERROR: Parse JSON failed. Error at line 0: Expected key
+   at: parse_string (core/io/json.cpp:629)
+   GDScript backtrace (most recent call first):
+       [0] ler_json (res://scripts/carregador_masmorra.gd:124)
+       [1] carregar (res://scripts/carregador_masmorra.gd:103)
+       [2] _initialize (res://testes/teste_carregador.gd:89)
+       [3] gerar (res://scripts/carregador_masmorra.gd:257)
+       [4] _concluir (res://scripts/carregador_masmorra.gd:330)
+       [5] _process (res://scripts/carregador_masmorra.gd:318)
+OK     JSON inválido é recusado: Mapa inválido (quebrado.json): arquivo ausente ou JSON inválido
+OK     linhas incompatíveis com a altura são recusadas: Mapa inválido (tamanho.json): 2 linhas, mas altura 3
+OK     mapa sem salas carrega e o início vai para a primeira célula de piso
+OK     tamanho incompatível é recusado antes de chamar o Python: Tamanho 5×5 fora do suportado (7×7 a 512×512).
+OK     falha do processo é informada: Falha ao gerar (código 9). Could not create child process: comando-que-nao-existe
+OK     tempo limite interrompe a geração: Tempo limite de 0.001 s excedido; a geração foi interrompida.
+OK     volta a gerar normalmente depois dos erros
+15 de 15 verificações OK
+FIM

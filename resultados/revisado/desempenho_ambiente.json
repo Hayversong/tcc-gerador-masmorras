@@ -1,0 +1,26 @@
+{
+  "data": "2026-11-24T13:36:06",
+  "python": "3.14.10",
+  "sistema": "Linux-7.3.4-200.fc44.x86_64-x86_64-with-glibc2.43",
+  "cpu": "12th Gen Intel(R) Core(TM) i5-12450H",
+  "nucleos_logicos": 12,
+  "commit": "802c2f8c8d572888f6c86b3fa763af2103b548c0",
+  "alteracoes_nao_registradas": false,
+  "versao_metricas": 2,
+  "experimento": "desempenho",
+  "sessoes": 5,
+  "mapas": 100,
+  "lote": 10,
+  "aquecimento": 20,
+  "grades": [
+    "48x27",
+    "80x45",
+    "112x63",
+    "160x90",
+    "224x126"
+  ],
+  "base_sementes": {
+    "bsp": 0,
+    "digger": 1000000
+  }
+}
