@@ -8,12 +8,16 @@ Ilustrações (não dependem do experimento):
   fig05_exemplos_mapas        BSP e Digger nos três tamanhos de grade
   fig12_visao_geral           módulos da solução e fluxo de dados
 
-Resultados (lêem resultados/metricas.csv):
-  fig06_tempo                 tempo de geração por tamanho de grade
-  fig07_conectividade         redundância das conexões
+Resultados (lêem resultados/revisado/):
+  fig06_tempo                 ensaio de desempenho (grades 16:9)
+  fig07_topologia             métricas do grafo agregado
   fig08_estrutura             estrutura de salas e corredores
+  fig13_grafo_agregado        mapas com o grafo agregado sobreposto
+  fig14_sensibilidade         piloto de sensibilidade a parâmetros
+  fig15_faixa_expressiva      faixa expressiva das configurações do piloto
+  fig16_estabilidade          medianas com amostras crescentes
 
-Uso (requer matplotlib; ver requirements-graficos.txt):
+Uso (requer matplotlib; ver requirements-analise.txt):
     python -m analise.graficos
 """
 from __future__ import annotations
@@ -35,7 +39,8 @@ from masmorras.bsp import No, ParametrosBSP, _dividir, gerar_bsp  # noqa: E402
 from masmorras.digger import ParametrosDigger, gerar_digger  # noqa: E402
 
 PASTA = Path("figuras")
-RESULTADOS = Path("resultados/metricas.csv")
+REVISADO = Path("resultados/revisado")
+RESULTADOS = REVISADO / "metricas.csv"
 GRADES = ((40, 30), (80, 45), (160, 90))
 SEMENTE_EXEMPLO = 7
 
@@ -247,7 +252,7 @@ def carregar_resultados() -> dict:
         for linha in csv.DictReader(f):
             chave = (int(linha["largura"]), int(linha["altura"]))
             for m, v in linha.items():
-                if m not in ("algoritmo", "largura", "altura") and v != "":
+                if m not in ("algoritmo", "largura", "altura") and v not in ("", None):
                     dados[(linha["algoritmo"], chave, m)].append(float(v))
     return dados
 
@@ -340,60 +345,188 @@ def fig12_visao_geral() -> None:
     seta(66.6, 7.5, 71.6, 7.5)
     salvar(fig, "fig12_visao_geral")
 
-def fig06_tempo(dados) -> None:
-    fig, ax = plt.subplots(figsize=(4.2, 2.6))
-    celulas = [w * h for w, h in GRADES]
+def ler_csv(caminho: Path) -> list[dict]:
+    with caminho.open(encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def fig06_tempo() -> None:
+    linhas = ler_csv(REVISADO / "desempenho_resumo.csv")
+    fig, ax = plt.subplots(figsize=(4.6, 2.8))
+    celulas = [int(l["celulas"]) for l in linhas]
     for alg in ("bsp", "digger"):
-        medianas, q1s, q3s = [], [], []
-        for g in GRADES:
-            v = sorted(dados[(alg, g, "tempo_ms")])
-            medianas.append(v[len(v) // 2])
-            q1s.append(v[len(v) // 4])
-            q3s.append(v[3 * len(v) // 4])
-        ax.plot(celulas, medianas, color=COR[alg], linewidth=2, marker="o", markersize=5,
+        med = [float(l[f"{alg}_mediana"]) for l in linhas]
+        ax.plot(celulas, med, color=COR[alg], linewidth=2, marker="o", markersize=5,
                 markeredgecolor="white", markeredgewidth=1, label=NOME[alg])
-        ax.fill_between(celulas, q1s, q3s, color=COR[alg], alpha=0.18, linewidth=0)
-        ax.annotate(NOME[alg], (celulas[-1], medianas[-1]), xytext=(6, 0),
-                    textcoords="offset points", va="center", fontsize=8, color=TINTA)
+        ax.fill_between(celulas, [float(l[f"{alg}_q1"]) for l in linhas], [float(l[f"{alg}_q3"]) for l in linhas],
+                        color=COR[alg], alpha=0.18, linewidth=0)
+        ax.scatter(celulas, [float(l[f"{alg}_max"]) for l in linhas], marker="_", s=60, color=COR[alg], zorder=4)
+        ax.annotate(NOME[alg], (celulas[-1], med[-1]), xytext=(6, 0), textcoords="offset points",
+                    va="center", fontsize=8, color=TINTA)
     ax.set_xscale("log")
     ax.set_yscale("log")
-    ax.set_xticks(celulas, [f"{w}×{h}\n({w * h:,} células)".replace(",", ".") for w, h in GRADES])
+    ax.set_xticks(celulas, [l["grade"].replace("x", "×") for l in linhas], fontsize=7.5)
     ax.minorticks_off()
-    ax.set_yticks([0.1, 0.2, 0.5, 1, 2, 5, 10])
-    ax.set_ylim(0.1, 10)
+    ax.set_yticks([0.2, 0.5, 1, 2, 5, 10, 20, 50])
     ax.yaxis.set_major_formatter(virgula())
-    ax.set_ylabel("Tempo de geração (ms, escala log)")
+    ax.set_ylabel("Tempo por mapa (ms, escala log)")
+    ax.set_xlabel("Grade (razão 16:9; eixo proporcional ao número de células)")
     ax.grid(color=GRADE_EIXO, linewidth=0.6)
     ax.set_axisbelow(True)
     ax.legend(frameon=False, loc="upper left")
     salvar(fig, "fig06_tempo")
 
 
-def fig07_conectividade(dados) -> None:
+def fig07_topologia(dados) -> None:
     fig, eixos = plt.subplots(2, 2, figsize=(6.3, 4.4))
-    boxplots(eixos[0][0], dados, "ciclos", "(a) Ciclos (caminhos alternativos)", "Quantidade")
-    boxplots(eixos[0][1], dados, "fracao_pontes", "(b) Fração de ligações críticas (pontes)", "Fração")
-    boxplots(eixos[1][0], dados, "fracao_articulacao", "(c) Fração de pontos de articulação", "Fração")
-    boxplots(eixos[1][1], dados, "distancia_media_salas", "(d) Distância média entre salas", "Passos")
+    boxplots(eixos[0][0], dados, "numero_ciclomatico", "(a) Número ciclomático do grafo agregado", "E − V + C")
+    boxplots(eixos[0][1], dados, "fracao_pontes", "(b) Fração de pontes", "Fração das arestas")
+    boxplots(eixos[1][0], dados, "fracao_articulacao", "(c) Fração de pontos de articulação", "Fração dos vértices")
+    boxplots(eixos[1][1], dados, "vertices_grafo", "(d) Vértices do grafo agregado", "Quantidade", log=True)
     legenda_algoritmos(fig)
     fig.tight_layout()
-    salvar(fig, "fig07_conectividade")
+    salvar(fig, "fig07_topologia")
 
 
 def fig08_estrutura(dados) -> None:
     fig, eixos = plt.subplots(2, 3, figsize=(6.3, 4.2))
     boxplots(eixos[0][0], dados, "regioes_sala", "(a) Regiões de sala", "Quantidade", log=True)
-    boxplots(eixos[0][1], dados, "area_media_sala", "(b) Área média da sala", "Células")
+    boxplots(eixos[0][1], dados, "fracao_area_sobreposta", "(b) Fração da área sobreposta", "Fração")
     boxplots(eixos[0][2], dados, "proporcao_corredor", "(c) Proporção de corredor", "Fração do piso")
-    boxplots(eixos[1][0], dados, "becos_sem_saida", "(d) Becos sem saída", "Células")
-    boxplots(eixos[1][1], dados, "ocupacao_espacial", "(e) Ocupação espacial", "Fração da área")
-    boxplots(eixos[1][2], dados, "diametro_salas", "(f) Maior distância entre salas", "Passos")
+    boxplots(eixos[1][0], dados, "celulas_grau_um", "(d) Células de grau um", "Células")
+    boxplots(eixos[1][1], dados, "extensao_caixa", "(e) Extensão da caixa envolvente", "Fração do interior")
+    boxplots(eixos[1][2], dados, "cv_piso_setores", "(f) Concentração do piso (CV)", "CV entre setores")
     for ax in eixos.flat:
-        ax.title.set_fontsize(8.5)
+        ax.title.set_fontsize(8)
         ax.tick_params(axis="x", labelsize=7)
     legenda_algoritmos(fig)
     fig.tight_layout()
     salvar(fig, "fig08_estrutura")
+
+
+def _desenhar_grafo(ax, grade) -> None:
+    """Sobrepõe ao mapa o grafo agregado: regiões (círculos) e corredores (quadrados)."""
+    from masmorras.metricas import _rotular, grafo_agregado
+    from masmorras.grade import PISO as P
+    L = grade.largura
+    g = grafo_agregado(grade)
+    sala = bytearray(1 if r != -1 else 0 for r in g.rot_regiao)
+    corr = bytearray(1 if grade.celulas[i] == P and not sala[i] else 0 for i in range(len(sala)))
+    rot_c, _ = _rotular(grade, corr)
+    def centros(rot, n):
+        s = [[0.0, 0.0, 0] for _ in range(n)]
+        for i, r in enumerate(rot):
+            if r != -1:
+                s[r][0] += i % L; s[r][1] += i // L; s[r][2] += 1
+        return [(a / c, b / c) for a, b, c in s]
+    cr, cc = centros(g.rot_regiao, g.n_regioes), centros(rot_c, g.n_corredores)
+    for (r, c) in g.arestas:
+        (x1, y1), (x2, y2) = cr[r], cc[c]
+        ax.plot([x1, x2], [y1, y2], color="#7a1fa2", linewidth=0.9, zorder=3)
+    ax.scatter([x for x, _ in cr], [y for _, y in cr], s=22, color="#2a78d6", edgecolors="white", linewidths=0.6, zorder=4)
+    ax.scatter([x for x, _ in cc], [y for _, y in cc], s=14, marker="s", color="#eb6834", edgecolors="white", linewidths=0.6, zorder=4)
+
+
+def fig13_grafo_agregado() -> None:
+    from masmorras.geradores import gerar
+    from masmorras.metricas import calcular
+    fig, eixos = plt.subplots(1, 2, figsize=(6.4, 2.5))
+    for ax, (alg, semente, rot) in zip(eixos, (("bsp", 3, "(a) BSP"), ("digger", 1_000_003, "(b) Digger"))):
+        grade, _ = gerar(alg, 40, 30, semente)
+        m = calcular(grade)
+        desenhar_mapa(ax, grade)
+        _desenhar_grafo(ax, grade)
+        ax.set_title(f"{rot}: V = {m['vertices_grafo']}, E = {m['arestas_grafo']}, "
+                     f"E − V + C = {m['numero_ciclomatico']}", loc="left", fontsize=8)
+    fig.legend(handles=[plt.Line2D([], [], marker="o", color="w", markerfacecolor="#2a78d6", markersize=6, label="Região de sala"),
+                        plt.Line2D([], [], marker="s", color="w", markerfacecolor="#eb6834", markersize=6, label="Componente de corredor"),
+                        plt.Line2D([], [], color="#7a1fa2", label="Aresta (contato)")],
+               loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, -0.06), fontsize=7.5)
+    fig.tight_layout()
+    salvar(fig, "fig13_grafo_agregado")
+
+
+ROTULOS_CONF = {
+    ("bsp", "referência"): "BSP ref. (folha 8, sorteada)", ("bsp", "6"): "BSP folha 6", ("bsp", "12"): "BSP folha 12",
+    ("bsp", "proximas"): "BSP ligação próximas", ("digger", "referência"): "Digger ref. (35%, +5)",
+    ("digger", "0.25"): "Digger cobertura 25%", ("digger", "0.45"): "Digger cobertura 45%",
+    ("digger", "2"): "Digger incremento sala +2", ("digger", "10"): "Digger incremento sala +10",
+}
+
+
+def _rotulo(l: dict) -> str:
+    if l["fator"] == "calibrado":
+        return f"Digger calibrado ({float(l['nivel']) * 100:.1f}%)".replace(".", ",")
+    return ROTULOS_CONF[(l["algoritmo"], l["nivel"])]
+
+
+def fig14_sensibilidade() -> None:
+    linhas = ler_csv(REVISADO / "sensibilidade_resumo.csv")
+    metricas = (("cobertura_piso", "(a) Cobertura de piso"), ("numero_ciclomatico", "(b) Número ciclomático"),
+                ("proporcao_corredor", "(c) Proporção de corredor"), ("celulas_grau_um", "(d) Células de grau um"))
+    confs = list(dict.fromkeys((l["algoritmo"], l["fator"], l["nivel"]) for l in linhas))
+    fig, eixos = plt.subplots(1, 4, figsize=(6.6, 3.4), sharey=True)
+    for ax, (m, titulo) in zip(eixos, metricas):
+        for k, conf in enumerate(confs):
+            l = next(x for x in linhas if (x["algoritmo"], x["fator"], x["nivel"]) == conf and x["metrica"] == m)
+            y = len(confs) - 1 - k
+            cor = COR[conf[0]]
+            ax.plot([float(l["q1"]), float(l["q3"])], [y, y], color=cor, alpha=0.35, linewidth=4, solid_capstyle="butt")
+            ax.scatter([float(l["mediana"])], [y], color=cor, s=16, zorder=3,
+                       marker="D" if conf[1] in ("referência",) else "o", edgecolors="white", linewidths=0.5)
+        ax.set_title(titulo, loc="left", fontsize=7.5)
+        ax.grid(axis="x", color=GRADE_EIXO, linewidth=0.6)
+        ax.set_axisbelow(True)
+        ax.tick_params(axis="x", labelsize=7)
+        ax.xaxis.set_major_formatter(virgula())
+    rot = [_rotulo(next(x for x in linhas if (x["algoritmo"], x["fator"], x["nivel"]) == c)) for c in confs]
+    eixos[0].set_yticks(range(len(confs)), list(reversed(rot)), fontsize=7)
+    fig.tight_layout()
+    salvar(fig, "fig14_sensibilidade")
+
+
+def fig15_faixa_expressiva() -> None:
+    linhas = ler_csv(REVISADO / "sensibilidade.csv")
+    grupos = [("bsp", "folha_minima", "6"), ("bsp", "referência", "referência"), ("bsp", "folha_minima", "12"),
+              ("digger", "incremento_sala", "2"), ("digger", "referência", "referência"), ("digger", "incremento_sala", "10")]
+    fig, eixos = plt.subplots(2, 3, figsize=(6.4, 4.3), sharex=True, sharey=True)
+    for ax, grupo in zip(eixos.flat, grupos):
+        x = [float(l["proporcao_corredor"]) for l in linhas if (l["algoritmo"], l["fator"], l["nivel"]) == grupo]
+        y = [float(l["extensao_caixa"]) for l in linhas if (l["algoritmo"], l["fator"], l["nivel"]) == grupo]
+        ax.hist2d(x, y, bins=[20, 20], range=[[0, 0.3], [0.4, 1.0]], cmap="Blues" if grupo[0] == "bsp" else "Oranges", cmin=1)
+        ax.set_title(ROTULOS_CONF[(grupo[0], grupo[2])], loc="left", fontsize=7.5)
+        ax.xaxis.set_major_formatter(virgula())
+        ax.yaxis.set_major_formatter(virgula())
+        ax.tick_params(labelsize=7)
+    for ax in eixos[1]:
+        ax.set_xlabel("Proporção de corredor", fontsize=7.5)
+    for ax in eixos[:, 0]:
+        ax.set_ylabel("Extensão da caixa", fontsize=7.5)
+    fig.tight_layout()
+    salvar(fig, "fig15_faixa_expressiva")
+
+
+def fig16_estabilidade() -> None:
+    linhas = ler_csv(REVISADO / "estabilidade.csv")
+    metricas = (("numero_ciclomatico", "(a) Número ciclomático"), ("fracao_pontes", "(b) Fração de pontes"),
+                ("proporcao_corredor", "(c) Proporção de corredor"), ("extensao_caixa", "(d) Extensão da caixa"))
+    fig, eixos = plt.subplots(1, 4, figsize=(6.6, 2.3))
+    estilos = {"40x30": ":", "80x45": "--", "160x90": "-"}
+    for ax, (m, titulo) in zip(eixos, metricas):
+        for g, est in estilos.items():
+            for alg in ("bsp", "digger"):
+                sel = [l for l in linhas if l["grade"] == g and l["algoritmo"] == alg and l["metrica"] == m]
+                ax.plot([int(l["n"]) for l in sel], [float(l["mediana"]) for l in sel], est, color=COR[alg], linewidth=1.2)
+        ax.set_title(titulo, loc="left", fontsize=7.5)
+        ax.tick_params(labelsize=6.5)
+        ax.yaxis.set_major_formatter(virgula())
+        ax.set_xlabel("Mapas", fontsize=7)
+        ax.grid(color=GRADE_EIXO, linewidth=0.5)
+    fig.legend(handles=[Patch(color=COR[a], label=NOME[a]) for a in ("bsp", "digger")] +
+               [plt.Line2D([], [], color=TINTA_2, linestyle=e, label=g.replace("x", "×")) for g, e in estilos.items()],
+               loc="upper center", ncol=5, frameon=False, bbox_to_anchor=(0.5, 1.1), fontsize=7)
+    fig.tight_layout()
+    salvar(fig, "fig16_estabilidade")
 
 
 def main() -> None:
@@ -404,14 +537,18 @@ def main() -> None:
     fig04_digger_etapas()
     fig05_exemplos_mapas()
     fig12_visao_geral()
+    print("resultados:")
+    fig13_grafo_agregado()
     if RESULTADOS.exists():
-        print("resultados:")
         dados = carregar_resultados()
-        fig06_tempo(dados)
-        fig07_conectividade(dados)
+        fig07_topologia(dados)
         fig08_estrutura(dados)
-    else:
-        print("resultados/metricas.csv não encontrado: gráficos de resultados ignorados")
+    for arquivo, funcao in (("desempenho_resumo.csv", fig06_tempo), ("sensibilidade_resumo.csv", fig14_sensibilidade),
+                            ("sensibilidade.csv", fig15_faixa_expressiva), ("estabilidade.csv", fig16_estabilidade)):
+        if (REVISADO / arquivo).exists():
+            funcao()
+        else:
+            print(f"   {arquivo} não encontrado: figura ignorada")
 
 
 if __name__ == "__main__":
