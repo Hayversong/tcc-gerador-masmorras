@@ -1,14 +1,36 @@
 """Métricas de conectividade e de estrutura de uma masmorra em grade.
 
-O tempo de geração é medido fora daqui (experimentos/executar.py), para que
-o cálculo das métricas não entre na medição.
+O tempo de geração é medido fora daqui (experimentos/), para que o cálculo
+das métricas não entre na medição.
+
+Representações usadas (ver testes/test_validade_metricas.py):
+- grafo de células: células de piso, vizinhança de 4 direções;
+- regiões de sala: componentes (vizinhança 4) das células cobertas pelos
+  retângulos registrados pelo gerador; salas que se sobrepõem ou se encostam
+  formam uma região. Dependem, portanto, dos metadados do gerador;
+- grafo agregado: grafo simples e bipartido entre regiões de sala e
+  componentes de corredor (piso fora de sala), com uma aresta quando alguma
+  célula do corredor é vizinha da região. Vários contatos entre o mesmo par
+  viram uma única aresta, e ciclos internos de uma região ou de um corredor
+  não aparecem nele.
+
+Os valores não são arredondados: o arredondamento é feito só na apresentação.
+Valores indefinidos são devolvidos como None.
 """
 from __future__ import annotations
 
 from collections import deque
+from dataclasses import dataclass
+from math import comb
 from statistics import mean, pstdev
 
 from .grade import DIRECOES, PISO, Grade
+
+# muda sempre que uma definição muda, mesmo que os mapas sejam os mesmos
+VERSAO_METRICAS = 2
+
+# setores (SETORES x SETORES) usados na concentração espacial do piso
+SETORES = 4
 
 
 def _rotular(grade: Grade, mascara: bytearray) -> tuple[list[int], int]:
@@ -122,48 +144,83 @@ def _pontes_e_articulacoes(adjacencia: list[list[int]]) -> tuple[int, int]:
     return pontes, sum(articulacao)
 
 
-def calcular(grade: Grade) -> dict:
+def _componentes_grafo(adjacencia: list[list[int]]) -> int:
+    n = len(adjacencia)
+    visto = [False] * n
+    c = 0
+    for v in range(n):
+        if visto[v]:
+            continue
+        c += 1
+        visto[v] = True
+        pilha = [v]
+        while pilha:
+            u = pilha.pop()
+            for w in adjacencia[u]:
+                if not visto[w]:
+                    visto[w] = True
+                    pilha.append(w)
+    return c
+
+
+def _limites(n_celulas: int, partes: int) -> list[int]:
+    """Divide o intervalo interior 1..n_celulas em `partes` faixas quase iguais."""
+    return [1 + round(k * n_celulas / partes) for k in range(partes + 1)]
+
+
+def _cv_setores(grade: Grade, piso_mask: bytearray) -> float:
+    """Coeficiente de variação da densidade de piso nos SETORES x SETORES setores
+    do interior. 0 = piso distribuído por igual; valores altos = concentrado."""
+    L, A = grade.largura, grade.altura
+    bx, by = _limites(L - 2, SETORES), _limites(A - 2, SETORES)
+    densidades = []
+    for j in range(SETORES):
+        for i in range(SETORES):
+            area = (bx[i + 1] - bx[i]) * (by[j + 1] - by[j])
+            if area == 0:
+                continue
+            piso = sum(piso_mask[y * L + x] for y in range(by[j], by[j + 1]) for x in range(bx[i], bx[i + 1]))
+            densidades.append(piso / area)
+    m = mean(densidades)
+    return pstdev(densidades) / m if m else 0.0
+
+
+@dataclass
+class GrafoAgregado:
+    rot_regiao: list[int]       # região de sala de cada célula (-1 = nenhuma)
+    n_regioes: int
+    n_corredores: int
+    arestas: set                # pares (região, componente de corredor)
+    celulas_sala: int
+    celulas_corredor: int
+
+    @property
+    def vertices(self) -> int:
+        return self.n_regioes + self.n_corredores
+
+    @property
+    def adjacencia(self) -> list[list[int]]:
+        """Vértices 0..n_regioes-1 são regiões; os seguintes, corredores."""
+        adj = [[] for _ in range(self.vertices)]
+        for r, c in self.arestas:
+            adj[r].append(self.n_regioes + c)
+            adj[self.n_regioes + c].append(r)
+        return adj
+
+
+def grafo_agregado(grade: Grade, piso_mask: bytearray | None = None) -> GrafoAgregado:
+    """Extrai as regiões de sala, os componentes de corredor e o grafo agregado."""
     L, A = grade.largura, grade.altura
     total = L * A
-    piso_mask = bytearray(1 if c == PISO else 0 for c in grade.celulas)
-    piso = sum(piso_mask)
-
-    # ---------------- conectividade ----------------
-    rot_piso, n_comp = _rotular(grade, piso_mask)
-
-    salas = grade.salas
-    if salas:
-        cx, cy = salas[0].centro
-        comp_ref = rot_piso[cy * L + cx]
-        alcancaveis = sum(1 for s in salas if rot_piso[s.centro[1] * L + s.centro[0]] == comp_ref)
-        fracao_alcancaveis = alcancaveis / len(salas)
-    else:
-        fracao_alcancaveis = 0.0
-
-    # ---------------- estrutura ----------------
+    if piso_mask is None:
+        piso_mask = bytearray(1 if c == PISO else 0 for c in grade.celulas)
     sala_mask = bytearray(total)
-    for s in salas:
+    for s in grade.salas:
         for x, y in s.celulas():
             sala_mask[y * L + x] = 1
     rot_regiao, n_regioes = _rotular(grade, sala_mask)
-
     corredor_mask = bytearray(1 if piso_mask[i] and not sala_mask[i] else 0 for i in range(total))
-    corredor = sum(corredor_mask)
     rot_corr, n_corr = _rotular(grade, corredor_mask)
-
-    areas = [s.area for s in salas]
-    sobrepostas = sum(
-        1 for i in range(len(salas)) for j in range(i + 1, len(salas)) if salas[i].sobrepoe(salas[j])
-    )
-
-    becos = 0
-    for i in range(total):
-        if piso_mask[i]:
-            x, y = i % L, i // L
-            if sum(1 for _ in grade.vizinhos_piso(x, y)) == 1:
-                becos += 1
-
-    # grafo bipartido: regiões de sala <-> componentes de corredor que se tocam
     arestas = set()
     for i in range(total):
         if corredor_mask[i]:
@@ -174,19 +231,55 @@ def calcular(grade: Grade) -> dict:
                     r = rot_regiao[ny * L + nx]
                     if r != -1:
                         arestas.add((r, rot_corr[i]))
-    vertices = n_regioes + n_corr
-    # número ciclomático = E - V + C (C = componentes do grafo = componentes do piso)
-    ciclos = len(arestas) - vertices + n_comp if vertices else 0
+    return GrafoAgregado(rot_regiao, n_regioes, n_corr, arestas, sum(sala_mask), sum(corredor_mask))
 
-    # redundância das conexões: pontes e pontos de articulação do grafo
-    # regiões de sala <-> componentes de corredor
-    adjacencia = [[] for _ in range(vertices)]
-    for r, c in arestas:
-        adjacencia[r].append(n_regioes + c)
-        adjacencia[n_regioes + c].append(r)
+
+def calcular(grade: Grade) -> dict:
+    L, A = grade.largura, grade.altura
+    total = L * A
+    piso_mask = bytearray(1 if c == PISO else 0 for c in grade.celulas)
+    piso = sum(piso_mask)
+
+    # ---------------- conectividade no grafo de células ----------------
+    rot_piso, n_comp = _rotular(grade, piso_mask)
+
+    salas = grade.salas
+    if salas:
+        cx, cy = salas[0].centro
+        comp_ref = rot_piso[cy * L + cx]
+        alcancaveis = sum(1 for s in salas if rot_piso[s.centro[1] * L + s.centro[0]] == comp_ref)
+        fracao_alcancaveis = alcancaveis / len(salas)
+    else:
+        fracao_alcancaveis = None
+
+    # ---------------- regiões de sala, corredores e grafo agregado ----------------
+    g = grafo_agregado(grade, piso_mask)
+    rot_regiao, n_regioes = g.rot_regiao, g.n_regioes
+    celulas_sala, corredor = g.celulas_sala, g.celulas_corredor
+
+    areas = [s.area for s in salas]
+    sobrepostas = sum(
+        1 for i in range(len(salas)) for j in range(i + 1, len(salas)) if salas[i].sobrepoe(salas[j])
+    )
+
+    # células de piso com exatamente um vizinho de piso (grau 1 no grafo de células)
+    grau_um = 0
+    for i in range(total):
+        if piso_mask[i]:
+            x, y = i % L, i // L
+            if sum(1 for _ in grade.vizinhos_piso(x, y)) == 1:
+                grau_um += 1
+
+    # ---------------- topologia do grafo agregado ----------------
+    arestas, vertices, adjacencia = g.arestas, g.vertices, g.adjacencia
+    c_grafo = _componentes_grafo(adjacencia)
+    # número ciclomático = E - V + C: dimensão do espaço de ciclos (ciclos
+    # independentes de uma base), e não o total de ciclos simples
+    ciclomatico = len(arestas) - vertices + c_grafo
     pontes, articulacoes = _pontes_e_articulacoes(adjacencia)
 
-    # distâncias entre regiões de sala (BFS a partir de cada região, exato)
+    # ---------------- distâncias entre representantes de regiões ----------------
+    # definidas só com duas ou mais regiões (pares de regiões distintas)
     representantes = _representantes(rot_regiao, n_regioes, L)
     distancias = []
     for k, origem in enumerate(representantes):
@@ -194,36 +287,40 @@ def calcular(grade: Grade) -> dict:
         for destino in representantes[k + 1:]:
             if d[destino] >= 0:
                 distancias.append(d[destino])
-    diametro = max(distancias) if distancias else 0
-    distancia_media = round(mean(distancias), 2) if distancias else ""
 
-    # ocupação espacial: caixa envolvente do piso / área interior
+    # ---------------- extensão e concentração do piso ----------------
     xs = [i % L for i in range(total) if piso_mask[i]]
     ys = [i // L for i in range(total) if piso_mask[i]]
     caixa = (max(xs) - min(xs) + 1) * (max(ys) - min(ys) + 1) if xs else 0
-    ocupacao = caixa / ((L - 2) * (A - 2))
 
     return {
-        # conectividade
+        # conectividade no grafo de células (verificações das garantias)
         "componentes_piso": n_comp,
         "totalmente_conectado": int(n_comp == 1),
-        "fracao_salas_alcancaveis": round(fracao_alcancaveis, 4),
-        # conectividade: redundância das conexões
-        "ciclos": ciclos,
+        "fracao_salas_alcancaveis": fracao_alcancaveis,
+        # topologia do grafo agregado
+        "vertices_grafo": vertices,
+        "arestas_grafo": len(arestas),
+        "numero_ciclomatico": ciclomatico,
         "pontes": pontes,
-        "fracao_pontes": round(pontes / len(arestas), 4) if arestas else 0.0,
+        "fracao_pontes": pontes / len(arestas) if arestas else None,
         "pontos_articulacao": articulacoes,
-        "fracao_articulacao": round(articulacoes / vertices, 4) if vertices else 0.0,
-        "distancia_media_salas": distancia_media,
-        # estrutura
+        "fracao_articulacao": articulacoes / vertices if vertices else None,
+        # acessibilidade espacial
+        "distancia_media_representantes": mean(distancias) if distancias else None,
+        "maior_distancia_representantes": max(distancias) if distancias else None,
+        # indicadores do processo de construção (retângulos registrados)
         "salas_criadas": len(salas),
-        "regioes_sala": n_regioes,
-        "area_media_sala": round(mean(areas), 2) if areas else 0.0,
-        "desvio_area_sala": round(pstdev(areas), 2) if areas else 0.0,
+        "area_media_sala": mean(areas) if areas else None,
+        "desvio_area_sala": pstdev(areas) if areas else None,
         "pares_salas_sobrepostas": sobrepostas,
-        "cobertura_piso": round(piso / total, 4),
-        "proporcao_corredor": round(corredor / piso, 4) if piso else 0.0,
-        "becos_sem_saida": becos,
-        "diametro_salas": diametro,
-        "ocupacao_espacial": round(ocupacao, 4),
+        "fracao_pares_sobrepostos": sobrepostas / comb(len(salas), 2) if len(salas) >= 2 else None,
+        "fracao_area_sobreposta": 1 - celulas_sala / sum(areas) if areas else None,
+        # geometria final
+        "regioes_sala": n_regioes,
+        "cobertura_piso": piso / total,
+        "proporcao_corredor": corredor / piso if piso else None,
+        "celulas_grau_um": grau_um,
+        "extensao_caixa": caixa / ((L - 2) * (A - 2)),
+        "cv_piso_setores": _cv_setores(grade, piso_mask),
     }
