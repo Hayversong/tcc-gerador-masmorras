@@ -11,7 +11,10 @@ Baseado na descrição de Shaker et al. (2016, p. 35-37):
 
 Decisões de implementação não especificadas na fonte: corte no lado maior
 quando a área é muito alongada, posição do corte entre 30% e 70% do lado,
-e, quando um filho é nó interno, sorteio de uma das salas da subárvore.
+e, quando um filho é nó interno, sorteio de uma das salas da subárvore
+(política de ligação "sorteada", a padrão). A política "proximas", usada só
+na análise de sensibilidade, liga o par de salas das duas subárvores com
+centros mais próximos (distância de Manhattan).
 """
 from __future__ import annotations
 
@@ -28,6 +31,7 @@ class ParametrosBSP:
     proporcao_max: float = 0.7     # posição máxima do corte
     sala_minima: int = 3           # menor lado de uma sala
     margem: int = 1                # células de parede entre sala e limite da folha
+    ligacao: str = "sorteada"      # "sorteada" (padrão) ou "proximas"
 
 
 @dataclass
@@ -120,14 +124,25 @@ def _corredor_l(grade: Grade, a: tuple[int, int], b: tuple[int, int], rng: rando
                 grade.escavar(x, y)
 
 
-def _ligar(no: No, grade: Grade, rng: random.Random) -> None:
+def _par_mais_proximo(salas_a: list[Sala], salas_b: list[Sala]) -> tuple[Sala, Sala]:
+    def dist(par):
+        (ax, ay), (bx, by) = par[0].centro, par[1].centro
+        return abs(ax - bx) + abs(ay - by)
+    return min(((a, b) for a in salas_a for b in salas_b), key=dist)
+
+
+def _ligar(no: No, grade: Grade, rng: random.Random, ligacao: str = "sorteada") -> None:
     """Liga recursivamente, de baixo para cima, as salas dos filhos de cada nó."""
     if no.folha:
         return
-    _ligar(no.esquerda, grade, rng)
-    _ligar(no.direita, grade, rng)
-    sala_a = rng.choice(_salas_da_subarvore(no.esquerda))
-    sala_b = rng.choice(_salas_da_subarvore(no.direita))
+    _ligar(no.esquerda, grade, rng, ligacao)
+    _ligar(no.direita, grade, rng, ligacao)
+    salas_a = _salas_da_subarvore(no.esquerda)
+    salas_b = _salas_da_subarvore(no.direita)
+    if ligacao == "proximas":
+        sala_a, sala_b = _par_mais_proximo(salas_a, salas_b)
+    else:
+        sala_a, sala_b = rng.choice(salas_a), rng.choice(salas_b)
     _corredor_l(grade, sala_a.centro, sala_b.centro, rng)
 
 
@@ -139,6 +154,8 @@ def gerar_bsp(largura: int, altura: int, semente: int, parametros: ParametrosBSP
         raise ValueError(
             f"folha_minima ({p.folha_minima}) precisa ser pelo menos sala_minima + 2 x margem ({espaco_sala})"
         )
+    if p.ligacao not in ("sorteada", "proximas"):
+        raise ValueError(f"ligacao desconhecida: {p.ligacao} (use sorteada ou proximas)")
     if largura - 2 < espaco_sala or altura - 2 < espaco_sala:
         raise ValueError(
             f"grade {largura}x{altura} pequena demais: o interior precisa de pelo menos "
@@ -160,5 +177,5 @@ def gerar_bsp(largura: int, altura: int, semente: int, parametros: ParametrosBSP
         else:
             pilha.extend((no.direita, no.esquerda))
 
-    _ligar(raiz, grade, rng)
+    _ligar(raiz, grade, rng, p.ligacao)
     return grade

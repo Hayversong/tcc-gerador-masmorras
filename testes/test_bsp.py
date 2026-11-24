@@ -28,6 +28,17 @@ class TestBSP(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "pequena demais"):
             gerar_bsp(5, 5, 0)
 
+    def test_ligacao_proximas_mantem_conectividade(self):
+        from masmorras.bsp import ParametrosBSP
+        p = ParametrosBSP(ligacao="proximas")
+        for semente in range(30):
+            with self.subTest(semente=semente):
+                m = calcular(gerar_bsp(80, 45, semente, p))
+                self.assertEqual(m["totalmente_conectado"], 1)
+                self.assertEqual(m["pares_salas_sobrepostas"], 0)
+        with self.assertRaisesRegex(ValueError, "ligacao"):
+            gerar_bsp(40, 30, 0, ParametrosBSP(ligacao="outra"))
+
     def test_borda_e_parede(self):
         g = gerar_bsp(40, 30, 1)
         linhas = g.linhas()
