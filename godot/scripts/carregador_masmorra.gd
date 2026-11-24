@@ -7,6 +7,11 @@ extends Node2D
 ##   "salas" (lista de {x, y, largura, altura}), "inicio" ([x, y]),
 ##   "algoritmo" e "semente".
 ##
+## A geração roda o gerador em Python como processo externo (OS.execute_with_pipe,
+## sem bloquear a interface), com tempo limite; o JSON produzido é validado
+## antes de ser desenhado. Requisitos: Python 3.10 ou mais novo no PATH (ou o
+## caminho completo em `comando_python`) e a pasta do gerador.
+##
 ## Controles: setas ou WASD movem o personagem uma célula; G gera outra
 ## masmorra com semente aleatória; M alterna entre seguir o personagem e ver
 ## o mapa inteiro; roda do mouse aproxima e afasta; R recarrega; Tab alterna
@@ -32,6 +37,8 @@ const MarcadorScript := preload("res://scripts/marcador.gd")
 @export var comando_python: String = "python3"
 ## Pasta do gerador em Python. Vazio = pasta acima do projeto Godot.
 @export_global_dir var pasta_gerador: String = ""
+## Tempo máximo, em segundos, para o Python gerar o mapa.
+@export var tempo_limite_s: float = 10.0
 ## Aproximação da câmera quando segue o personagem.
 @export_range(0.5, 8.0, 0.25) var zoom_seguindo: float = 3.0
 
@@ -40,6 +47,12 @@ const ALGORITMOS := ["bsp", "digger"]
 const NOMES_ALGORITMOS := ["BSP", "Digger"]
 const TAMANHOS := [Vector2i(40, 30), Vector2i(80, 45), Vector2i(160, 90)]
 const LARGURA_PAINEL := 320.0
+## Menor grade aceita pelos dois geradores (o BSP precisa de 5 x 5 de interior).
+const TAMANHO_MINIMO := Vector2i(7, 7)
+const TAMANHO_MAXIMO := Vector2i(512, 512)
+
+## Emitido ao fim de cada geração: {"ok": bool, "mensagem": String, "tempos_us": Dictionary}.
+signal geracao_concluida(resultado: Dictionary)
 
 @onready var camada: TileMapLayer = $TileMapLayer
 @onready var camera: Camera2D = $Camera2D
@@ -54,6 +67,19 @@ var _opcao_tamanho: OptionButton
 var _campo_semente: SpinBox
 var _rotulo_info: Label
 var _rotulo_status: Label
+var _botao_gerar: Button
+
+# processo de geração em andamento
+var _pid: int = -1
+var _pipe_erro: FileAccess
+var _pipe_saida: FileAccess  # guardado para o pipe não fechar antes do fim do processo
+var _saida_atual: String = ""
+var _pedido: Dictionary = {}
+var _t_inicio_us: int = 0
+## Última mensagem de status ou de erro (também sem painel, nos testes).
+var ultimo_status: String = ""
+## Tempos da última geração, em microssegundos: processo, leitura, desenho.
+var ultimos_tempos_us: Dictionary = {}
 
 
 func _ready() -> void:
@@ -70,15 +96,22 @@ func _ready() -> void:
 
 # ------------------------------------------------------------------ mapa
 
-## Lê o JSON e desenha o mapa. Retorna false se o arquivo for inválido.
+## Lê o JSON, valida e desenha o mapa. Retorna false se o arquivo for inválido;
+## nesse caso o mapa atual continua na tela e o motivo aparece no painel.
 func carregar(caminho: String) -> bool:
+	var t0 := Time.get_ticks_usec()
 	var novo := ler_json(caminho)
-	if novo.is_empty():
-		_status("Não foi possível ler %s" % caminho)
+	var erro := validar_mapa(novo)
+	if not erro.is_empty():
+		_status("Mapa inválido (%s): %s" % [caminho.get_file(), erro])
 		return false
+	var t1 := Time.get_ticks_usec()
 	dados = novo
 	caminho_mapa = caminho
 	desenhar(dados)
+	var t2 := Time.get_ticks_usec()
+	ultimos_tempos_us["leitura"] = t1 - t0
+	ultimos_tempos_us["desenho"] = t2 - t1
 	_posicionar_marcadores()
 	_atualizar_camera()
 	_atualizar_info()
@@ -87,13 +120,42 @@ func carregar(caminho: String) -> bool:
 
 static func ler_json(caminho: String) -> Dictionary:
 	if not FileAccess.file_exists(caminho):
-		push_error("Mapa não encontrado: %s" % caminho)
 		return {}
 	var conteudo: Variant = JSON.parse_string(FileAccess.get_file_as_string(caminho))
-	if typeof(conteudo) != TYPE_DICTIONARY or not conteudo.has("linhas"):
-		push_error("JSON de mapa inválido: %s" % caminho)
+	if typeof(conteudo) != TYPE_DICTIONARY:
 		return {}
 	return conteudo
+
+
+## Confere o formato do mapa. Retorna "" se estiver tudo certo ou o motivo do erro.
+static func validar_mapa(mapa: Dictionary) -> String:
+	if mapa.is_empty():
+		return "arquivo ausente ou JSON inválido"
+	for campo in ["largura", "altura", "linhas"]:
+		if not mapa.has(campo):
+			return "falta o campo '%s'" % campo
+	if typeof(mapa["linhas"]) != TYPE_ARRAY:
+		return "'linhas' não é uma lista"
+	var largura := int(mapa["largura"])
+	var altura := int(mapa["altura"])
+	if largura < 3 or altura < 3 or largura > TAMANHO_MAXIMO.x or altura > TAMANHO_MAXIMO.y:
+		return "dimensões %d×%d fora do suportado" % [largura, altura]
+	var linhas: Array = mapa["linhas"]
+	if linhas.size() != altura:
+		return "%d linhas, mas altura %d" % [linhas.size(), altura]
+	var piso := 0
+	for linha in linhas:
+		if typeof(linha) != TYPE_STRING or (linha as String).length() != largura:
+			return "linha com tamanho diferente da largura %d" % largura
+		for c in (linha as String):
+			if c != "0" and c != "1":
+				return "caractere '%s' inválido (use 0 e 1)" % c
+		piso += (linha as String).count("1")
+	if piso == 0:
+		return "mapa sem nenhuma célula de piso"
+	if mapa.has("salas") and typeof(mapa["salas"]) != TYPE_ARRAY:
+		return "'salas' não é uma lista"
+	return ""
 
 
 func desenhar(mapa: Dictionary) -> void:
@@ -118,9 +180,18 @@ func eh_piso(celula: Vector2i) -> bool:
 
 
 ## Célula inicial sugerida pelo JSON.
+## Se o início não vier no JSON ou não for piso (ex.: mapa sem salas), usa a
+## primeira célula de piso.
 func celula_inicio() -> Vector2i:
-	if dados.has("inicio"):
-		return Vector2i(int(dados["inicio"][0]), int(dados["inicio"][1]))
+	if dados.has("inicio") and typeof(dados["inicio"]) == TYPE_ARRAY and (dados["inicio"] as Array).size() == 2:
+		var c := Vector2i(int(dados["inicio"][0]), int(dados["inicio"][1]))
+		if eh_piso(c):
+			return c
+	var linhas: Array = dados.get("linhas", [])
+	for y in linhas.size():
+		var x := (linhas[y] as String).find("1")
+		if x >= 0:
+			return Vector2i(x, y)
 	return Vector2i.ZERO
 
 
@@ -166,30 +237,102 @@ func mover(passo: Vector2i) -> bool:
 func _proximo_nivel() -> void:
 	nivel += 1
 	_campo_semente.value = randi() % 1000000
-	if not gerar_atual():
+	if not await gerar_atual():
 		nivel -= 1
 
 
-## Gera uma masmorra chamando o gerador em Python e a carrega.
+## Verdadeiro enquanto o Python está gerando um mapa.
+func gerando() -> bool:
+	return _pid != -1
+
+
+## Gera uma masmorra chamando o gerador em Python e a carrega, sem bloquear a
+## interface. Use com await: `var ok = await gerar("bsp", Vector2i(80, 45), 7)`.
 func gerar(algoritmo: String, tamanho: Vector2i, semente: int) -> bool:
+	var erro := iniciar_geracao(algoritmo, tamanho, semente)
+	if not erro.is_empty():
+		_status(erro)
+		return false
+	var resultado: Dictionary = await geracao_concluida
+	return resultado["ok"]
+
+
+## Inicia o processo. Retorna "" se começou ou a mensagem de erro.
+func iniciar_geracao(algoritmo: String, tamanho: Vector2i, semente: int) -> String:
+	if gerando():
+		return "Já existe uma geração em andamento."
+	if not algoritmo in ALGORITMOS:
+		return "Algoritmo desconhecido: %s" % algoritmo
+	if tamanho.x < TAMANHO_MINIMO.x or tamanho.y < TAMANHO_MINIMO.y or tamanho.x > TAMANHO_MAXIMO.x or tamanho.y > TAMANHO_MAXIMO.y:
+		return "Tamanho %d×%d fora do suportado (%d×%d a %d×%d)." % [tamanho.x, tamanho.y,
+			TAMANHO_MINIMO.x, TAMANHO_MINIMO.y, TAMANHO_MAXIMO.x, TAMANHO_MAXIMO.y]
 	var raiz := pasta_gerador
 	if raiz.is_empty():
 		raiz = ProjectSettings.globalize_path("res://").trim_suffix("/").get_base_dir()
 	var script_py := raiz.path_join("gerar_mapa.py")
-	var saida_json := OS.get_user_data_dir().path_join("mapa_gerado.json")
-	var args := [script_py, "--algoritmo", algoritmo, "--largura", str(tamanho.x),
-		"--altura", str(tamanho.y), "--semente", str(semente), "--saida", saida_json]
-	var saida := []
-	var codigo := OS.execute(comando_python, args, saida, true)
+	if not FileAccess.file_exists(script_py):
+		return "gerar_mapa.py não encontrado em %s. Confira 'pasta_gerador'." % raiz
+	# a pasta tem espaço no nome de propósito: os argumentos são passados sem
+	# passar por um shell, então caminhos com espaços funcionam
+	var pasta_saida := OS.get_user_data_dir().path_join("mapas gerados")
+	DirAccess.make_dir_recursive_absolute(pasta_saida)
+	_saida_atual = pasta_saida.path_join("mapa_gerado.json")
+	DirAccess.remove_absolute(_saida_atual)
+	var args := PackedStringArray([script_py, "--algoritmo", algoritmo, "--largura", str(tamanho.x),
+		"--altura", str(tamanho.y), "--semente", str(semente), "--saida", _saida_atual])
+	_t_inicio_us = Time.get_ticks_usec()
+	var info := OS.execute_with_pipe(comando_python, args, false)
+	if info.is_empty() or int(info.get("pid", -1)) <= 0:
+		return "Não foi possível executar '%s'. Confira 'comando_python'." % comando_python
+	_pid = int(info["pid"])
+	_pipe_erro = info["stderr"]
+	_pipe_saida = info["stdio"]
+	_pedido = {"algoritmo": algoritmo, "tamanho": tamanho, "semente": semente}
+	_status("Gerando %s %d×%d…" % [algoritmo.to_upper(), tamanho.x, tamanho.y])
+	if _botao_gerar:
+		_botao_gerar.disabled = true
+	return ""
+
+
+func _process(_delta: float) -> void:
+	if not gerando():
+		return
+	var mensagem_erro := ""
+	if OS.is_process_running(_pid):
+		if Time.get_ticks_usec() - _t_inicio_us > int(tempo_limite_s * 1e6):
+			OS.kill(_pid)
+			_concluir(false, "Tempo limite de %s s excedido; a geração foi interrompida." % str(tempo_limite_s))
+		return
+	var codigo := OS.get_process_exit_code(_pid)
+	var t_processo := Time.get_ticks_usec() - _t_inicio_us
 	if codigo != 0:
-		_status("Falha ao gerar (código %d). Confira 'comando_python' e 'pasta_gerador'.\n%s" % [codigo, "".join(saida)])
-		return false
-	return carregar(saida_json)
+		mensagem_erro = _pipe_erro.get_as_text().strip_edges() if _pipe_erro else ""
+		var ultima := mensagem_erro.split("\n")[-1] if not mensagem_erro.is_empty() else ""
+		_concluir(false, "Falha ao gerar (código %d). %s" % [codigo, ultima])
+		return
+	ultimos_tempos_us = {"processo": t_processo}
+	var ok := carregar(_saida_atual)
+	if ok and (int(dados["largura"]) != _pedido["tamanho"].x or int(dados["altura"]) != _pedido["tamanho"].y):
+		ok = false
+		_status("O mapa gerado não tem o tamanho pedido.")
+	_concluir(ok, "" if ok else ultimo_status)
+
+
+func _concluir(ok: bool, mensagem: String) -> void:
+	_pid = -1
+	_pipe_erro = null
+	_pipe_saida = null
+	if _botao_gerar:
+		_botao_gerar.disabled = false
+	if not ok:
+		_status(mensagem)
+	ultimos_tempos_us["total"] = Time.get_ticks_usec() - _t_inicio_us
+	geracao_concluida.emit({"ok": ok, "mensagem": mensagem, "tempos_us": ultimos_tempos_us.duplicate()})
 
 
 ## Gera com as opções escolhidas no painel.
 func gerar_atual() -> bool:
-	return gerar(ALGORITMOS[_opcao_algoritmo.selected], TAMANHOS[_opcao_tamanho.selected], int(_campo_semente.value))
+	return await gerar(ALGORITMOS[_opcao_algoritmo.selected], TAMANHOS[_opcao_tamanho.selected], int(_campo_semente.value))
 
 
 func _unhandled_input(evento: InputEvent) -> void:
@@ -288,6 +431,7 @@ func _atualizar_info() -> void:
 
 
 func _status(texto: String) -> void:
+	ultimo_status = texto
 	if _rotulo_status != null:
 		_rotulo_status.text = texto
 		_rotulo_status.visible = not texto.is_empty()
@@ -334,6 +478,7 @@ func _criar_interface() -> void:
 	botao.text = "Gerar masmorra"
 	botao.pressed.connect(func(): nivel = 1; gerar_atual())
 	caixa.add_child(botao)
+	_botao_gerar = botao
 
 	_rotulo_info = Label.new()
 	caixa.add_child(_rotulo_info)
