@@ -16,6 +16,7 @@ Resultados (lêem resultados/revisado/):
   fig14_sensibilidade         piloto de sensibilidade a parâmetros
   fig15_faixa_expressiva      faixa expressiva das configurações do piloto
   fig16_estabilidade          medianas com amostras crescentes
+  fig17_casos_validade        casos construídos à mão para validar as métricas
 
 Uso (requer matplotlib; ver requirements-analise.txt):
     python -m analise.graficos
@@ -391,11 +392,11 @@ def fig07_topologia(dados) -> None:
 def fig08_estrutura(dados) -> None:
     fig, eixos = plt.subplots(2, 3, figsize=(6.3, 4.2))
     boxplots(eixos[0][0], dados, "regioes_sala", "(a) Regiões de sala", "Quantidade", log=True)
-    boxplots(eixos[0][1], dados, "fracao_area_sobreposta", "(b) Fração da área sobreposta", "Fração")
+    boxplots(eixos[0][1], dados, "fracao_area_sobreposta", "(b) Área sobreposta", "Fração")
     boxplots(eixos[0][2], dados, "proporcao_corredor", "(c) Proporção de corredor", "Fração do piso")
     boxplots(eixos[1][0], dados, "celulas_grau_um", "(d) Células de grau um", "Células")
-    boxplots(eixos[1][1], dados, "extensao_caixa", "(e) Extensão da caixa envolvente", "Fração do interior")
-    boxplots(eixos[1][2], dados, "cv_piso_setores", "(f) Concentração do piso (CV)", "CV entre setores")
+    boxplots(eixos[1][1], dados, "extensao_caixa", "(e) Extensão da caixa", "Fração do interior")
+    boxplots(eixos[1][2], dados, "cv_piso_setores", "(f) Concentração do piso", "CV entre setores")
     for ax in eixos.flat:
         ax.title.set_fontsize(8)
         ax.tick_params(axis="x", labelsize=7)
@@ -462,8 +463,8 @@ def _rotulo(l: dict) -> str:
 
 def fig14_sensibilidade() -> None:
     linhas = ler_csv(REVISADO / "sensibilidade_resumo.csv")
-    metricas = (("cobertura_piso", "(a) Cobertura de piso"), ("numero_ciclomatico", "(b) Número ciclomático"),
-                ("proporcao_corredor", "(c) Proporção de corredor"), ("celulas_grau_um", "(d) Células de grau um"))
+    metricas = (("cobertura_piso", "(a) Cobertura\nde piso"), ("numero_ciclomatico", "(b) Número\nciclomático"),
+                ("proporcao_corredor", "(c) Proporção\nde corredor"), ("celulas_grau_um", "(d) Células\nde grau um"))
     confs = list(dict.fromkeys((l["algoritmo"], l["fator"], l["nivel"]) for l in linhas))
     fig, eixos = plt.subplots(1, 4, figsize=(6.6, 3.4), sharey=True)
     for ax, (m, titulo) in zip(eixos, metricas):
@@ -529,6 +530,38 @@ def fig16_estabilidade() -> None:
     salvar(fig, "fig16_estabilidade")
 
 
+def fig17_casos_validade() -> None:
+    from matplotlib.colors import ListedColormap as LC
+    from testes.casos_validade import CASOS, montar
+    cores = LC([PAREDE, "#d9c9a3", "#7fb2e5"])  # parede, corredor, sala registrada
+    nomes = list(CASOS)
+    fig, eixos = plt.subplots(2, 4, figsize=(6.6, 2.9))
+    for ax, nome in zip(eixos.flat, nomes):
+        g = montar(nome)
+        m = [[0] * g.largura for _ in range(g.altura)]
+        for y in range(g.altura):
+            for x in range(g.largura):
+                if g.eh_piso(x, y):
+                    m[y][x] = 1
+        for s_ in g.salas:
+            for x, y in s_.celulas():
+                m[y][x] = 2
+        ax.imshow(m, cmap=cores, vmin=0, vmax=2, interpolation="nearest")
+        for s_ in g.salas:
+            ax.add_patch(Rectangle((s_.x - 0.5, s_.y - 0.5), s_.largura, s_.altura, fill=False,
+                                   edgecolor="#1f4e8c", linewidth=1.2))
+        ax.set_xticks([]); ax.set_yticks([])
+        for lado in ax.spines.values():
+            lado.set_visible(False)
+        ax.set_title(CASOS[nome]["titulo"], fontsize=7, loc="left", wrap=True)
+    eixos.flat[-1].axis("off")
+    eixos.flat[-1].legend(handles=[Patch(color="#7fb2e5", label="Sala registrada"),
+                                   Patch(color="#d9c9a3", label="Corredor"),
+                                   Patch(color=PAREDE, label="Parede")], loc="center", frameon=False, fontsize=7)
+    fig.tight_layout()
+    salvar(fig, "fig17_casos_validade")
+
+
 def main() -> None:
     print("ilustrações:")
     fig01_representacao_grade()
@@ -537,6 +570,7 @@ def main() -> None:
     fig04_digger_etapas()
     fig05_exemplos_mapas()
     fig12_visao_geral()
+    fig17_casos_validade()
     print("resultados:")
     fig13_grafo_agregado()
     if RESULTADOS.exists():
