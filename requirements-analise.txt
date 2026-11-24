@@ -1,0 +1,8 @@
+# Dependências da análise, dos gráficos e das conferências externas.
+# O núcleo (masmorras/), o experimento (experimentos/) e o ponto de entrada
+# usado pela Godot (gerar_mapa.py) usam só a biblioteca padrão do Python.
+# Versões usadas nos resultados de resultados/revisado:
+numpy==2.5.4
+scipy==1.18.1
+matplotlib==3.11.2
+networkx==3.7   # só nos testes de conferência (testes/test_conferencia_externa.py)
