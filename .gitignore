@@ -25,4 +25,4 @@ node_modules/
 .~lock.*
 
 # Resumo em Markdown (fica no repositório de documentação)
-resultados/resumo.md
+resultados/**/resumo.md
