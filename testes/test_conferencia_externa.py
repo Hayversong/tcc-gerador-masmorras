@@ -1,19 +1,22 @@
 """Confere implementações próprias contra bibliotecas de referência.
 
-Só roda se SciPy, NumPy e NetworkX estiverem instalados; caso contrário,
-os testes são pulados (o núcleo do projeto não depende dessas bibliotecas).
-    pip install scipy numpy networkx
+Só roda se SciPy, NumPy e NetworkX estiverem instalados; caso contrário, os
+testes são pulados (o núcleo do projeto, em masmorras/, não depende dessas
+bibliotecas; a análise estatística depende de SciPy e NumPy).
+    pip install -r requirements-analise.txt
 """
 import random
 import unittest
 
-from analise.analisar import mann_whitney, percentil
-from masmorras.metricas import _pontes_e_articulacoes
+from masmorras.geradores import gerar
+from masmorras.metricas import _pontes_e_articulacoes, calcular, grafo_agregado
 
 try:
     import networkx as nx
     import numpy as np
     from scipy.stats import mannwhitneyu
+
+    from analise.analisar import bootstrap, holm, rank_biserial
     DISPONIVEL = True
 except ImportError:  # pragma: no cover
     DISPONIVEL = False
@@ -31,17 +34,36 @@ class TestConferenciaExterna(unittest.TestCase):
                 self.assertEqual(pontes, len(list(nx.bridges(g))))
                 self.assertEqual(articulacoes, len(list(nx.articulation_points(g))))
 
-    def test_mann_whitney_e_percentil_iguais_ao_scipy_numpy(self):
+    def test_numero_ciclomatico_igual_a_base_de_ciclos(self):
+        # E - V + C é o tamanho de uma base de ciclos (networkx.cycle_basis)
+        for algoritmo in ("bsp", "digger"):
+            for semente in range(30):
+                g, _ = gerar(algoritmo, 80, 45, semente)
+                ga = grafo_agregado(g)
+                G = nx.Graph()
+                G.add_nodes_from(range(ga.vertices))
+                G.add_edges_from((r, ga.n_regioes + c) for r, c in ga.arestas)
+                with self.subTest(algoritmo=algoritmo, semente=semente):
+                    self.assertEqual(calcular(g)["numero_ciclomatico"], len(nx.cycle_basis(G)))
+
+    def test_rank_biserial_do_bootstrap_igual_ao_scipy(self):
+        # a reamostragem calcula U pelos postos; sem reamostrar, deve dar o
+        # mesmo r que o U da SciPy
         rng = random.Random(1)
-        for t in range(5):
-            a = [rng.choice([0, 1, 2, 3, 3.5]) + rng.random() * (t % 2) for _ in range(300)]
-            b = [rng.choice([0, 1, 2, 3, 4]) + rng.random() * (t % 2) for _ in range(250)]
-            u, p = mann_whitney(a, b)
-            ref = mannwhitneyu(a, b, alternative="two-sided", method="asymptotic", use_continuity=True)
-            with self.subTest(conjunto=t):
-                self.assertAlmostEqual(u, float(ref.statistic), places=9)
-                self.assertAlmostEqual(p, float(ref.pvalue), places=12)
-                self.assertAlmostEqual(percentil(a, 0.95), float(np.percentile(a, 95)), places=9)
+        a = np.array([rng.choice([0, 1, 2, 3, 3.5]) for _ in range(300)])
+        b = np.array([rng.choice([0, 1, 2, 3, 4]) for _ in range(250)])
+        u = mannwhitneyu(a, b, alternative="two-sided").statistic
+        self.assertAlmostEqual(rank_biserial(a, b), 2 * u / (300 * 250) - 1, places=12)
+        ic = bootstrap(a, b, np.random.default_rng(0))
+        self.assertLessEqual(ic["r_ic_inf"], rank_biserial(a, b))
+        self.assertGreaterEqual(ic["r_ic_sup"], rank_biserial(a, b))
+
+    def test_holm(self):
+        # exemplo calculado à mão: p = (0,01; 0,04; 0,03; 0,005), m = 4
+        # ordenados: 0,005*4 = 0,02; 0,01*3 = 0,03; 0,03*2 = 0,06; 0,04*1 -> 0,06
+        ajustados = holm([0.01, 0.04, 0.03, 0.005])
+        for obtido, esperado in zip(ajustados, [0.03, 0.06, 0.06, 0.02]):
+            self.assertAlmostEqual(obtido, esperado)
 
 
 if __name__ == "__main__":
