@@ -30,19 +30,28 @@ python3 -m venv .venv
 | `testes/` | testes automáticos, incluindo casos de validade das métricas |
 | `godot/` | projeto Godot (carregador, interface, testes e medição de latência) |
 | `resultados/original/` | dados da primeira execução (13/11/2026, tag `experimento-original`) |
-| `resultados/revisado/` | dados da execução revisada (tag `experimento-revisado`) |
+| `resultados/revisado/` | dados da execução revisada (24/11/2026, tag `experimento-revisado`) |
+
+As tags podem ser movidas; os commits completos são:
+
+| Versão | Commit |
+|---|---|
+| `experimento-original` (código e dados publicados da primeira execução, que não gravava o commit do código) | `02d42ac64d14db330cbc1fa1255fb53ecd2f9b42` |
+| Código executado na execução revisada (gravado em `*_ambiente.json`) | `802c2f8c8d572888f6c86b3fa763af2103b548c0` |
+| `experimento-revisado` (dados, análise e instruções da execução revisada) | `d8e3e17d8eb82217ff28a739a52705727134fd20` |
+| `tcc1-banca` (piloto reanalisado com reamostragem pareada, sobre os mesmos mapas) | o commit desta tag |
 
 ## Teste rápido (cerca de 1 minuto)
 
 ```bash
-.venv/bin/python -m unittest discover -s testes -t .      # 36 testes, OK
+.venv/bin/python -m unittest discover -s testes -t .      # 37 testes, OK
 .venv/bin/python -m experimentos.visualizar --algoritmo bsp --largura 40 --altura 30 --semente 5
 .venv/bin/python -m experimentos.executar --sementes 20 --saida /tmp/teste/metricas.csv
 .venv/bin/python -m analise.analisar --entrada /tmp/teste/metricas.csv
 ```
 
 Sem as dependências da análise, os testes de conferência externa são pulados
-(`OK (skipped=4)`).
+(`OK (skipped=5)`).
 
 ## Reprodução completa
 
