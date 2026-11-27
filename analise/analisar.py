@@ -5,11 +5,13 @@ Para cada grade e cada métrica, compara as duas amostras independentes
   - descrição: n, média, desvio-padrão populacional (descreve os mapas
     observados), mediana, quartis, p95, mínimo e máximo;
   - teste de Mann-Whitney U bilateral (SciPy, aproximação normal com correção
-    de continuidade). H0: P(X > Y) = P(Y > X), em que X é o valor de um mapa
-    BSP e Y o de um mapa Digger sorteados ao acaso; H1: as probabilidades
-    diferem. Não é um teste exclusivo de medianas;
+    de continuidade). H0: a distribuição da métrica é a mesma nos dois
+    algoritmos, conforme a documentação da SciPy. Não é um teste exclusivo de
+    medianas: diferenças de forma e de dispersão também podem levar à rejeição;
   - tamanho de efeito: correlação rank-biserial r = 2U/(n1 n2) - 1, com U do
-    BSP (r > 0: valores maiores no BSP);
+    BSP (r > 0: valores maiores no BSP). Interpretação, separada da hipótese
+    do teste: r = P(X > Y) - P(X < Y), em que X é o valor de um mapa BSP e Y o
+    de um mapa Digger sorteados ao acaso;
   - intervalos de confiança de 95% por reamostragem (bootstrap percentil,
     reamostrando cada algoritmo separadamente) para r e para a diferença das
     medianas (BSP - Digger);
