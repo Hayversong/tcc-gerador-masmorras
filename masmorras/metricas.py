@@ -316,7 +316,8 @@ def calcular(grade: Grade) -> dict:
         "pares_salas_sobrepostas": sobrepostas,
         "fracao_pares_sobrepostos": sobrepostas / comb(len(salas), 2) if len(salas) >= 2 else None,
         "fracao_area_sobreposta": 1 - celulas_sala / sum(areas) if areas else None,
-        # geometria final
+        # geometria condicionada aos metadados (depende dos retângulos de sala
+        # registrados) e geometria obtida só do piso
         "regioes_sala": n_regioes,
         "cobertura_piso": piso / total,
         "proporcao_corredor": corredor / piso if piso else None,
