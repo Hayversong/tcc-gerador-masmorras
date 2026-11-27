@@ -17,6 +17,7 @@ try:
     from scipy.stats import mannwhitneyu
 
     from analise.analisar import bootstrap, holm, rank_biserial
+    from analise.sensibilidade import bootstrap_pareado
     DISPONIVEL = True
 except ImportError:  # pragma: no cover
     DISPONIVEL = False
@@ -57,6 +58,19 @@ class TestConferenciaExterna(unittest.TestCase):
         ic = bootstrap(a, b, np.random.default_rng(0))
         self.assertLessEqual(ic["r_ic_inf"], rank_biserial(a, b))
         self.assertGreaterEqual(ic["r_ic_sup"], rank_biserial(a, b))
+
+    def test_bootstrap_pareado_preserva_o_alinhamento(self):
+        # b é a + 1 em toda semente: cada reamostra pareada mantém a diferença,
+        # e o r reamostrado fica sempre negativo; com grupos iguais, r = 0 em
+        # todas as reamostras (a reamostragem independente não garante isso)
+        rng = random.Random(2)
+        a = np.array([float(rng.randint(0, 20)) for _ in range(200)])
+        ic = bootstrap_pareado(a, a.copy(), np.random.default_rng(0))
+        self.assertEqual((ic["r_ic_inf"], ic["r_ic_sup"]), (0.0, 0.0))
+        ic = bootstrap_pareado(a, a + 1, np.random.default_rng(0))
+        self.assertLess(ic["r_ic_sup"], 0)
+        self.assertLessEqual(ic["r_ic_inf"], rank_biserial(a, a + 1))
+        self.assertGreaterEqual(ic["r_ic_sup"], rank_biserial(a, a + 1))
 
     def test_holm(self):
         # exemplo calculado à mão: p = (0,01; 0,04; 0,03; 0,005), m = 4
